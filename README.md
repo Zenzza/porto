@@ -1,36 +1,34 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Portofolio - Zenza
 
-## Getting Started
+![Halaman depan situs dengan nama Jordi Venzen dan kartu lanyard 3D berisi fotonya](app/opengraph-image.jpg)
 
-First, run the development server:
+Web portofolio , Jordi Venzen, UI/UX Designer dan Data Analyst di Pangkalpinang, Indonesia. Di dalamnya ada empat proyek beserta studi kasusnya, lalu biodata, keahlian, dan pengalaman saya.
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
-```
+[LinkedIn](https://linkedin.com/in/jordivenzen) | [GitHub](https://github.com/zenzza)
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## Proyek
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+| Proyek (2026)                                                        | Peran                               | Tentang                                                                                                                        |
+| -------------------------------------------------------------------- | ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| [Portal Satu Pintu HIMASI ISB Atma Luhur](https://www.himasi.web.id/) | Desain UI/UX dan pengembangan web   | Situs himpunan mahasiswa Sistem Informasi, dari berita dan kalender sampai pemilihan ketuanya.                                 |
+| Go2FIX                                                               | Desain UI/UX bersama tim SiCreative | Sampah disetor ke bank sampah, dan pakaian lama dijahit ulang menjadi barang baru. Dirancang untuk lomba UI/UX IndoNERIS 2026. |
+| Enfyx                                                                | Desain UI/UX bersama tim SiCreative | Sampah dan makanan cukup dipindai dengan kamera untuk didaur ulang atau dibagikan. Dirancang untuk lomba UI/UX IndoCeis 2026.  |
+| Grinifyx                                                             | Desain UI/UX bersama tim SiCreative | Daur ulang sampah menghasilkan koin, dan koinnya dipakai untuk mengambil makanan. Dirancang untuk lomba UI/UX Proxocoris 2026. |
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Teknologi
 
-## Learn More
+Situs ini dibuat dengan Next.js 16, React 19, TypeScript, dan Tailwind CSS 4. Bagian 3D-nya, seperti lanyard yang dapat ditarik di halaman depan, digambar dengan three.js, sedangkan gerak jatuhnya huruf di bagian Contact dihitung oleh cannon-es.
 
-To learn more about Next.js, take a look at the following resources:
+Jika browser tidak mendukung WebGL, situs akan menampilkan gambar datar sebagai gantinya. Animasinya juga dikurangi untuk pengunjung yang mengaktifkan pengurangan gerak di perangkatnya.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Isi folder
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+| Folder          | Isi                                                                       |
+| --------------- | ------------------------------------------------------------------------- |
+| `app/`        | Halaman dan gaya                                                          |
+| `components/` | Bagian halaman, adegan 3D, foto, dan gambar layar proyek                  |
+| `data/`       | Teks situs: biodata, keahlian, pengalaman, dan proyek                     |
+| `pages/`      | Halaman galat server                                                      |
+| `scripts/`    | Pemeriksaan data, dijalankan dengan `node scripts/verify-portfolio.mjs` |
 
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+© 2026 Jordi Venzen

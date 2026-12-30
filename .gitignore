@@ -36,6 +36,10 @@ yarn-error.log*
 # vercel
 .vercel
 
+# settings of tools on one computer, with its folder names
+/.agents/
+.claude
+
 # typescript
 *.tsbuildinfo
 next-env.d.ts

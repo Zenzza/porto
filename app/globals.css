@@ -1,26 +1,2638 @@
 @import "tailwindcss";
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --cobalt: #0047ab;
+  --paper: #f5f4f0;
+  --ink: #111111;
+  --ink-soft: #4a4945;
+  --sky: #a9c2f5;
+  --tomato: #ff5136;
+  --on-cobalt-soft: #d9e4f8;
+  --gutter: clamp(20px, 3vw, 44px);
+  --out: cubic-bezier(0.16, 1, 0.3, 1);
+  --glide: cubic-bezier(0.65, 0, 0.25, 1);
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --color-cobalt: var(--cobalt);
+  --color-paper: var(--paper);
+  --color-ink: var(--ink);
+  --color-ink-soft: var(--ink-soft);
+  --color-sky: var(--sky);
+  --color-tomato: var(--tomato);
+  --font-sans: var(--font-schibsted), system-ui, sans-serif;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+@layer base {
+  html {
+    background: var(--cobalt);
+    color: var(--ink);
+    scroll-padding-top: 84px;
+    scrollbar-color: var(--sky) var(--cobalt);
+    @media (scripting: enabled) and (forced-colors: none) {
+      scrollbar-width: none;
+    }
+  }
+  body {
+    font:
+      400 17px/1.55 var(--font-schibsted),
+      system-ui,
+      sans-serif;
+    overflow-x: clip;
+    -webkit-font-smoothing: antialiased;
+  }
+  h1,
+  h2,
+  h3 {
+    font-weight: 800;
+    letter-spacing: -0.035em;
+    line-height: 0.98;
+    text-wrap: balance;
+  }
+  a {
+    text-underline-offset: 0.22em;
+    text-decoration-thickness: 1.5px;
+  }
+  button:not(:disabled) {
+    cursor: pointer;
+  }
+  /* The dot. Kept off when the system asks for its own colours, along with its own cursor. */
+  @media (hover: hover) and (pointer: fine) and (forced-colors: none) {
+    html {
+      cursor:
+        url("./cursor.svg") 8 8,
+        auto;
+    }
+    a,
+    label,
+    button:not(:disabled) {
+      cursor:
+        url("./cursor.svg") 8 8,
+        pointer;
+    }
+  }
+  ::selection {
+    background: var(--tomato);
+    color: var(--ink);
+  }
+  :focus-visible {
+    outline: 3px solid var(--tomato);
+    outline-offset: 3px;
+  }
+  /* Sections only take focus so the next Tab continues from there. */
+  [tabindex="-1"]:focus-visible {
+    outline: 0;
   }
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+/* The number on the loading screen. Registered, so that it can count instead of jump. */
+@property --done {
+  syntax: "<integer>";
+  inherits: true;
+  initial-value: 0;
+}
+
+@layer components {
+  /* Paint order: cobalt with its pattern, section colour, h1, 3D canvas, everything else.
+     The pattern is one still wall behind the page; blue sections are see-through where it shows. */
+  body::after {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    background: url("./pattern.svg") 50% 0;
+    opacity: 0.5;
+    pointer-events: none;
+  }
+  #stage {
+    position: fixed;
+    inset: 0;
+    z-index: 1;
+    pointer-events: none;
+  }
+  #stage canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+  .no-gl #stage {
+    display: none;
+  }
+  .over {
+    position: relative;
+    z-index: 2;
+  }
+
+  .skip {
+    position: fixed;
+    left: var(--gutter);
+    top: -80px;
+    z-index: 5;
+    background: var(--ink);
+    color: var(--paper);
+    padding: 12px 18px;
+  }
+  .skip:focus {
+    top: 12px;
+  }
+  /* Scrollbar: a column of blocks in the right edge, drawn by components/ScrollBar.tsx on
+     the page itself, so its ground is always that of the section behind it. Without scripts, or when
+     the system asks for its own colours, the browser's own bar stays. */
+  .scrollbar {
+    position: fixed;
+    top: 0;
+    right: 0;
+    z-index: 2;
+    width: 20px;
+    height: 100%;
+    transform-origin: 100% 50%;
+    transition:
+      transform 0.3s var(--out),
+      translate 0.8s var(--out) 0.6s;
+    pointer-events: none;
+    @media (forced-colors: active) {
+      display: none;
+    }
+  }
+  .loading .scrollbar {
+    translate: 100%;
+  }
+  /* Slides in on the pages without a loading screen too. */
+  @starting-style {
+    .scrollbar {
+      translate: 100%;
+    }
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .scrollbar {
+      pointer-events: auto;
+    }
+    .scrollbar:is(:hover, :active) {
+      transform: scaleX(1.4);
+    }
+  }
+  @media (max-width: 820px) {
+    /* Below the navbar, which reaches the edge there. */
+    .scrollbar {
+      top: 76px;
+      width: 10px;
+      height: calc(100% - 76px);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .scrollbar {
+      transition: none;
+    }
+  }
+  /* Navbar: solid blocks hanging from the top edge, seen from slightly below.
+   --y is how far a block hangs down; the script eases it without overshoot. */
+  .bar {
+    position: fixed;
+    z-index: 4;
+    top: 0;
+    left: 50%;
+    transform: translateX(-50%);
+    pointer-events: none;
+  }
+  /* Sizes of the logo and the blocks, shared with the loading dots that rise into them, and with the
+     lanyard, which hangs down between two of them. */
+  .bar,
+  .dots,
+  .badge {
+    --logo: 60px;
+    --key: 118px;
+    --tall: 52px;
+    --gap: 6px;
+  }
+  .bar nav {
+    display: flex;
+    gap: var(--gap);
+  }
+  .bar a {
+    --c: var(--paper);
+    --deep: 58px;
+    --half: calc(var(--tall) / 2);
+    --i: 0;
+    position: relative;
+    width: var(--key);
+    height: var(--tall);
+    pointer-events: auto;
+    /* Each block has its own eye point, straight below it, so none shows a side or covers another. */
+    perspective: 520px;
+    perspective-origin: 50% 270px;
+    text-decoration: none;
+    color: var(--paper);
+    font-weight: 700;
+    font-size: 17px;
+    letter-spacing: -0.01em;
+  }
+  .bar a:nth-child(2) {
+    --i: 1;
+  }
+  .bar a:nth-child(3) {
+    --c: var(--sky);
+    --i: 2;
+  }
+  .bar a:nth-child(4) {
+    --c: var(--tomato);
+    --i: 3;
+  }
+  .bar a:nth-child(5) {
+    --i: 4;
+  }
+  .box {
+    position: absolute;
+    inset: -150px 0 0;
+    transform-style: preserve-3d;
+    transform: translateY(var(--y, 0px));
+  }
+  .box,
+  .bar .logo {
+    transition: translate 0.9s var(--out) calc(0.35s + var(--i) * 40ms);
+  }
+  .box span {
+    position: absolute;
+    background: var(--c);
+  }
+  .box .front {
+    inset: 0;
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    padding-bottom: 15px;
+    line-height: 22px;
+    background: var(--ink);
+    transition:
+      background-color 0.28s ease-out,
+      color 0.28s ease-out;
+  }
+  .box .under {
+    inset: 100% 0 auto;
+    height: var(--deep);
+    transform-origin: top;
+    transform: rotateX(-90deg);
+    background: color-mix(in srgb, var(--c), #000 10%);
+  }
+  .bar a:is(:hover, :focus-visible, [aria-current]) .front {
+    background: var(--c);
+    color: var(--ink);
+  }
+  .bar a:focus-visible {
+    outline: 0;
+  }
+  .bar a:focus-visible .front,
+  .bar a:focus-visible .cube span {
+    outline: 3px solid currentColor;
+    outline-offset: -6px;
+  }
+  /* The logo is a cube with one coloured face per page; it rolls to the face that matches. */
+  .bar .logo {
+    width: var(--logo);
+  }
+  .cube {
+    position: absolute;
+    inset: 0;
+    transform-style: preserve-3d;
+    translate: 0 0 calc(var(--half) * -1);
+    transform: rotateX(calc(var(--at, 0) * -90deg));
+  }
+  .cube span {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    background: var(--paper);
+    color: var(--ink);
+    backface-visibility: hidden;
+    transform: rotateX(calc(var(--f) * 90deg)) translateZ(var(--half));
+  }
+  .cube span:nth-child(1) {
+    background: var(--ink);
+    color: var(--paper);
+  }
+  .cube span:nth-child(2) {
+    background: var(--sky);
+  }
+  .cube span:nth-child(3) {
+    background: var(--tomato);
+  }
+  .cube svg {
+    width: calc(var(--logo) * 0.78);
+    height: 28px;
+    /* Only on the face in front; the underside stays plain, as on the blocks. */
+    opacity: calc(4 - 5 * max(var(--f) - var(--at, 0), var(--at, 0) - var(--f)));
+  }
+
+  /* Loading screen: five rings of blocks turn around the middle, sort themselves into five columns
+   when the number comes near 100, then every column rises into its block of the navbar as the
+   blocks come down. Building the 3D blocks the main thread, so what moves here has to run on the
+   compositor, one movement per property. <i> turns around its place, which is the middle, then the
+   column, then the navbar. <b> lies a radius away from there, until that shrinks to nothing, and
+   turns the other way, which keeps it upright. So nothing has to stop turning before it is sorted. */
+  .dots {
+    --d: min(5.5vw, 4svh, 40px);
+    position: fixed;
+    inset: 0;
+    z-index: 3;
+    pointer-events: none;
+    visibility: hidden;
+    transition: visibility 0s 1.5s;
+  }
+  .dots div {
+    --c: var(--paper);
+    --shade: #000 30%;
+    --home: calc((var(--logo) - var(--key)) / 2 + (var(--i) - 2) * (var(--key) + var(--gap)));
+  }
+  .dots div:nth-child(1) {
+    --c: var(--ink);
+    --shade: #fff 26%;
+    --home: calc(-2 * (var(--key) + var(--gap)));
+  }
+  .dots div:nth-child(3) {
+    --c: var(--sky);
+  }
+  .dots div:nth-child(4) {
+    --c: var(--tomato);
+  }
+  .dots i {
+    position: absolute;
+    left: calc(50% - var(--d) / 2);
+    width: var(--d);
+    height: var(--d);
+    translate: var(--home) calc((var(--tall) - var(--d)) / 2);
+    animation: turn 12s linear;
+  }
+  .dots b {
+    position: absolute;
+    inset: 0;
+    border-radius: 17%;
+    /* The dark strip is the underside: like the blocks, the dots are seen from slightly below. */
+    background: linear-gradient(var(--c) 78%, color-mix(in srgb, var(--c), var(--shade)) 0);
+    translate: 0 0;
+    animation:
+      turn-back 12s linear,
+      appear 0.5s var(--out) calc(var(--i) * 60ms + var(--k) / var(--n) * 300ms) backwards;
+  }
+  .dots :is(i, b) {
+    transition: translate 0.8s var(--glide) calc(var(--i) * 40ms + var(--k) * 14ms);
+  }
+  /* Always below the columns: their lowest dot ends 20svh or more above the bottom edge. */
+  .count {
+    position: absolute;
+    left: var(--gutter);
+    bottom: 24px;
+    z-index: -1;
+    counter-reset: done var(--done);
+    font-size: clamp(1.25rem, 1.6vw, 1.6rem);
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    line-height: 1;
+    color: var(--paper);
+    opacity: 0;
+    transition: opacity 0.3s;
+    /* Stays on when the page opens before the scripts are here, or the number would fall to 0. */
+    animation: waiting 8s cubic-bezier(0.1, 0.6, 0.3, 1) forwards paused;
+  }
+  .count::after {
+    content: counter(done) "%";
+    display: block;
+    margin-left: -0.04em;
+    font-size: min(14svh, 26vw);
+    font-weight: 900;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.04em;
+    line-height: 0.95;
+  }
+  body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: 3;
+    background: var(--cobalt);
+    pointer-events: none;
+    opacity: 0;
+    visibility: hidden;
+    transition:
+      opacity 0.5s 0.5s,
+      visibility 0.5s 0.5s;
+  }
+  .hero h1 span,
+  .hero .row,
+  .lanyard > * {
+    transition:
+      translate 1.1s var(--out) 0.6s,
+      opacity 0.5s 0.6s;
+  }
+  .hero h1 span + span {
+    transition-delay: 0.68s;
+  }
+  .hero .row {
+    transition-delay: 0.8s;
+  }
+  .loading {
+    overflow: hidden;
+    scrollbar-gutter: stable;
+    body::before {
+      opacity: 1;
+      visibility: visible;
+    }
+    .hero h1 span,
+    .hero .row {
+      opacity: 0;
+      translate: 0 14svh;
+    }
+    .lanyard > * {
+      translate: 0 -100svh;
+    }
+    .bar a {
+      pointer-events: none;
+    }
+    .box,
+    .bar .logo {
+      translate: 0 -140px;
+    }
+    .dots {
+      visibility: visible;
+      transition: none;
+    }
+    /* How far the scripts are is not known, so this slows down and stops at 45. When they are here,
+       components/loading.ts goes on from there with what is done. */
+    .count {
+      opacity: 1;
+      transition: none;
+      animation-play-state: running;
+    }
+    .dots i {
+      translate: calc((var(--i) - 2) * 3.1 * var(--d))
+        calc(50svh - var(--d) / 2 + (6.5 + var(--k) - var(--n)) * 1.35 * var(--d));
+    }
+  }
+  /* `sorting` comes from components/loading.ts. */
+  .loading:not(.sorting) .dots {
+    i {
+      translate: 0 calc(50svh - var(--d) / 2);
+    }
+    b {
+      translate: 0 calc((1.6 + var(--i) * 1.5) * var(--d) * -1);
+    }
+  }
+  /* Evenly around the ring, the inner rings a little faster. Longer than the loading screen can last. */
+  @keyframes turn {
+    from {
+      rotate: calc(var(--k) / var(--n) * 1turn);
+    }
+    to {
+      rotate: calc((var(--k) / var(--n) + 3 - var(--i) / 4) * 1turn);
+    }
+  }
+  @keyframes turn-back {
+    from {
+      rotate: calc(var(--k) / var(--n) * -1turn);
+    }
+    to {
+      rotate: calc((var(--k) / var(--n) + 3 - var(--i) / 4) * -1turn);
+    }
+  }
+  @keyframes appear {
+    from {
+      scale: 0;
+    }
+  }
+  @keyframes waiting {
+    to {
+      --done: 45;
+    }
+  }
+
+  /* Follows the dot, see components/CursorRing.tsx. The ring shows what is behind it in the opposite
+   tone, so it is white on blue and black on paper, also over the 3D scene. */
+  .follower {
+    --size: 44px;
+    position: fixed;
+    inset: 0 auto auto 0;
+    width: var(--size);
+    height: var(--size);
+    margin: calc(var(--size) / -2);
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: none;
+    backdrop-filter: grayscale(1) invert(1) brightness(1.3) contrast(20);
+    mask: radial-gradient(closest-side, transparent calc(100% - 2.5px), #000 calc(100% - 2px));
+    pointer-events: none;
+    opacity: 0;
+    transition:
+      scale 0.35s var(--out),
+      opacity 0.2s;
+  }
+  .follower.show {
+    opacity: 1;
+  }
+  .follower.on {
+    scale: 1.5;
+  }
+  /* The navbar labels are too small to share their place with the ring. */
+  :root:has(.bar a:hover, .scrollbar:hover) .follower {
+    opacity: 0;
+  }
+  :root:active .follower {
+    scale: 0.8;
+  }
+  @media not ((hover: hover) and (pointer: fine) and (forced-colors: none)) {
+    .follower {
+      display: none;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .follower {
+      transition: none;
+    }
+  }
+  /* Links and buttons roll over to a coloured face, like the blocks in the navbar. */
+  .roll {
+    --half: 22px;
+    display: block;
+    width: fit-content;
+    perspective: 420px;
+    text-decoration: none;
+    font-weight: 700;
+    font-size: clamp(1.25rem, 1.6vw, 1.6rem);
+    letter-spacing: -0.02em;
+    line-height: calc(var(--half) * 2);
+  }
+  .roll span {
+    display: block;
+    position: relative;
+    transform-style: preserve-3d;
+    transform: translateZ(calc(var(--half) * -1));
+    transition: transform 0.55s var(--out);
+  }
+  .roll i {
+    display: block;
+    font-style: normal;
+    transform: translateZ(var(--half));
+    transition: opacity 0.3s;
+  }
+  .roll span::after {
+    content: attr(data-t) / "";
+    position: absolute;
+    inset: 0 -12px;
+    padding: 0 12px;
+    background: var(--c, var(--paper));
+    color: var(--ink);
+    transform: rotateX(-90deg) translateZ(var(--half));
+    /* At rest this face is edge-on under the front and would show as a hairline. */
+    backface-visibility: hidden;
+    transition: opacity 0.3s;
+  }
+  .roll:is(:focus-visible, :active) span {
+    transform: translateZ(calc(var(--half) * -1)) rotateX(90deg);
+  }
+  /* Bare text has no front to hide the coloured face behind, so it fades across. */
+  .roll:not(.btn) span::after,
+  .roll:not(.btn):is(:focus-visible, :active) i {
+    opacity: 0;
+  }
+  .roll:not(.btn):is(:focus-visible, :active) span::after {
+    opacity: 1;
+  }
+  /* Only with a mouse: on a touch screen the last tapped button would stay rolled over. */
+  @media (hover: hover) {
+    .roll:hover span {
+      transform: translateZ(calc(var(--half) * -1)) rotateX(90deg);
+    }
+    .roll:not(.btn):hover i {
+      opacity: 0;
+    }
+    .roll:not(.btn):hover span::after {
+      opacity: 1;
+    }
+  }
+  .roll:focus-visible {
+    outline: 0;
+  }
+  .roll:focus-visible span::after {
+    outline: 3px solid var(--tomato);
+    outline-offset: 3px;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .roll span,
+    .roll i,
+    .roll span::after {
+      transition: none;
+    }
+  }
+  /* A button is the same roll with a solid front. */
+  .btn {
+    --half: 26px;
+    --pad: 24px;
+    --face: var(--paper);
+    --c: var(--tomato);
+    font-size: clamp(1.0625rem, 1.25vw, 1.25rem);
+    color: var(--ink);
+  }
+  .btn i {
+    padding: 0 var(--pad);
+    background: var(--face);
+  }
+  .btn span::after {
+    inset: 0;
+    padding: 0 var(--pad);
+  }
+  .btn.blue {
+    --face: var(--cobalt);
+    color: var(--paper);
+  }
+  .btn:focus-visible span::after {
+    outline-color: var(--ink);
+    outline-offset: -6px;
+  }
+  .btn:active span {
+    transform: translateZ(calc(var(--half) * -1 - 10px)) rotateX(90deg);
+    transition-duration: 0.2s;
+  }
+  /* Back to top: pinned where the last row of the footer ends, so it lands in that row. */
+  .up {
+    --half: 24px;
+    --pad: 0px;
+    --face: var(--ink);
+    right: var(--gutter);
+    bottom: 28px;
+    width: 48px;
+    font-size: 24px;
+    text-align: center;
+    color: var(--paper);
+  }
+  :is(.up, .more) {
+    position: fixed;
+    visibility: hidden;
+    opacity: 0;
+    translate: 0 16px;
+    transition:
+      translate 0.5s var(--out),
+      opacity 0.3s,
+      visibility 0.3s;
+  }
+  :is(.up, .more).show {
+    visibility: visible;
+    opacity: 1;
+    translate: 0;
+  }
+  /* Show more: the arrow leaves through the floor of its block while the next one comes in above it. */
+  .more {
+    z-index: 3;
+    inset: auto 0 20px;
+    width: fit-content;
+    margin-inline: auto;
+    display: grid;
+    justify-items: center;
+    gap: 8px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    color: var(--ink);
+  }
+  .more i {
+    font-style: normal;
+    width: 48px;
+    height: 48px;
+    overflow: hidden;
+    background: var(--ink);
+    color: var(--paper);
+    transition: background 0.3s;
+  }
+  .more i::before {
+    content: "↓\A↓" / "";
+    display: block;
+    margin-top: -48px;
+    white-space: pre;
+    font-size: 24px;
+    line-height: 48px;
+    text-align: center;
+    animation: pass-down 2.6s cubic-bezier(0.65, 0, 0.35, 1) infinite paused;
+  }
+  .more.show i::before {
+    animation-play-state: running;
+  }
+  .more:is(:focus-visible, :active) i {
+    background: var(--tomato);
+    color: var(--ink);
+  }
+  @media (hover: hover) {
+    .more:hover i {
+      background: var(--tomato);
+      color: var(--ink);
+    }
+  }
+  @keyframes pass-down {
+    50%,
+    100% {
+      transform: translateY(48px);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    :is(.up, .more),
+    .more i {
+      transition: none;
+    }
+    .more i::before {
+      animation: none;
+    }
+  }
+  .link {
+    background: none;
+    border: 0;
+    padding: 0;
+    color: inherit;
+    font: inherit;
+    text-decoration: underline;
+    text-decoration-thickness: 1.5px;
+    text-underline-offset: 0.22em;
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    font-weight: 600;
+    transition:
+      text-decoration-thickness 0.25s var(--out),
+      text-underline-offset 0.25s var(--out);
+  }
+  .link.roll {
+    font-size: clamp(1.0625rem, 1.25vw, 1.25rem);
+    line-height: 44px;
+  }
+  .link:hover {
+    text-underline-offset: 0.3em;
+    text-decoration-thickness: 3px;
+  }
+
+  .cobalt,
+  .paper {
+    overflow-x: clip;
+  }
+  #about,
+  #work,
+  #contact {
+    scroll-margin-top: -84px;
+  }
+  .cobalt {
+    color: var(--paper);
+  }
+  .paper {
+    background: var(--paper);
+  }
+
+  /* Hero */
+  .hero {
+    position: relative;
+    min-height: 100svh;
+    padding: 96px var(--gutter) clamp(28px, 4.5vh, 48px);
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    gap: clamp(20px, 3.4vh, 36px);
+  }
+  .hero h1 {
+    position: relative;
+    z-index: 0;
+    font-size: clamp(3.05rem, min(15vw, 24svh), 21rem);
+    line-height: 0.9;
+    letter-spacing: -0.04em;
+    font-weight: 900;
+  }
+  .hero h1 span {
+    display: block;
+  }
+  .hero .row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 24px 48px;
+  }
+  .hero p {
+    line-height: 1.45;
+  }
+  .hero .role {
+    max-width: none;
+    font-size: clamp(1.25rem, 2.9vw, 3.4rem);
+    font-weight: 700;
+    line-height: 1.15;
+    letter-spacing: -0.02em;
+  }
+  /* The buttons stay beside it; the four skills wrap instead. */
+  .craft {
+    flex: 1;
+    min-width: min(100%, 24rem);
+    display: grid;
+    gap: clamp(14px, 2.4vh, 26px);
+  }
+  .craft ul {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px clamp(20px, 2.4vw, 44px);
+    font-size: clamp(17px, 1.45vw, 26px);
+    font-weight: 700;
+    letter-spacing: -0.01em;
+  }
+  .craft li {
+    display: flex;
+    align-items: center;
+    gap: 0.55em;
+  }
+  .craft svg {
+    width: 1.5em;
+  }
+  @media (max-width: 1200px) {
+    .craft ul {
+      display: grid;
+      grid-template-columns: max-content max-content;
+    }
+  }
+  @media (max-width: 600px) {
+    .craft ul {
+      gap: 6px 0.6em;
+      font-size: min(17px, 4.1vw);
+    }
+    .craft li {
+      gap: 0.45em;
+    }
+    .craft svg {
+      width: 1.3em;
+    }
+  }
+  .skill-icon {
+    fill: currentColor;
+  }
+  .skill-icon rect {
+    width: 0.84px;
+    height: 0.84px;
+    rx: 0.12px;
+  }
+  .skill-icon .red {
+    fill: var(--tomato);
+  }
+  .cta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px 28px;
+    align-items: center;
+  }
+  /* The lanyard hangs beside the name and stops above the buttons. */
+  .hero:not(.low) .lanyard {
+    display: contents;
+  }
+  .hero:not(.low) .badge {
+    position: absolute;
+    right: max(var(--gutter), 8vw - 40px);
+    bottom: calc(clamp(28px, 4.5vh, 48px) + 84px);
+    /* The last one keeps it clear of the navbar on a phone lying on its side. */
+    width: min(34vw, 47svh, 71svh - 142px);
+  }
+  /* On an upright screen it takes the room that is left above the name. */
+  @media (max-width: 960px) and (orientation: portrait) {
+    .hero:not(.low) {
+      height: max(100svh, 34rem);
+      padding-top: max(96px, 13.5svh);
+    }
+    .hero:not(.low) .badge {
+      position: relative;
+      inset: auto;
+      left: var(--aside);
+      order: -1;
+      flex: 1;
+      align-self: center;
+      width: auto;
+      min-height: 0;
+    }
+  }
+
+  /* About: a pinned statement that lights up word by word */
+  /* The last 115svh carry the move into the product's white screen, which becomes the next section. */
+  .about {
+    height: 445svh;
+    background: var(--room, transparent);
+  }
+  .no-gl .about {
+    height: 330svh;
+    background: linear-gradient(transparent calc(100% - 60svh), var(--cobalt));
+  }
+  .about .pin {
+    position: sticky;
+    top: 0;
+    height: 100svh;
+    padding: 84px var(--gutter) 40px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: flex-start;
+    gap: clamp(24px, 4vh, 40px);
+  }
+  .say {
+    max-width: min(56vw, 1040px);
+    font-size: clamp(2.2rem, 4vw, 4.6rem);
+    font-weight: 600;
+    line-height: 1.1;
+    letter-spacing: -0.03em;
+    text-wrap: pretty;
+  }
+  .say b {
+    font-weight: 800;
+    color: var(--sky);
+  }
+  .say span {
+    opacity: var(--lit, 1);
+  }
+  .work-head :is(h1, h2) {
+    font-size: clamp(2.6rem, 4.8vw, 5.2rem);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .about {
+      height: auto;
+      background: linear-gradient(transparent calc(100% - 60svh), var(--cobalt));
+    }
+    .about .pin {
+      position: relative;
+      height: auto;
+      min-height: 100svh;
+    }
+    #work::before {
+      content: "";
+      display: block;
+      height: 70svh;
+      background: linear-gradient(in oklab, var(--cobalt), var(--paper));
+    }
+    #work.paper {
+      scroll-margin-top: calc(-84px - 62svh);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) and (min-width: 821px) {
+    #work.paper {
+      scroll-margin-top: calc(-84px - 70svh);
+    }
+  }
+  .no-gl #work::before {
+    content: "";
+    display: block;
+    height: 70svh;
+    background: linear-gradient(in oklab, var(--cobalt), var(--paper));
+  }
+  .no-gl #work.paper {
+    scroll-margin-top: calc(-84px - 62svh);
+  }
+
+  /* Work */
+  .work-head {
+    padding: clamp(96px, 17vh, 170px) var(--gutter) 0;
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+    max-width: min(560px, 40vw);
+  }
+  .work-head p {
+    color: var(--ink-soft);
+    max-width: 40ch;
+  }
+  .job {
+    min-height: 135svh;
+    padding: 0 var(--gutter);
+    display: flex;
+    align-items: center;
+  }
+  .job .txt {
+    width: min(390px, 29vw);
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+    align-items: flex-start;
+  }
+  .txt > :is(h1, h2, h3) {
+    font-size: clamp(1.75rem, 2.7vw, 2.75rem);
+    line-height: 1.02;
+  }
+  .txt > p {
+    color: var(--ink-soft);
+  }
+  .txt > dl {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 6px 18px;
+    font-size: 15px;
+  }
+  .txt dt {
+    color: var(--ink-soft);
+  }
+  .txt dd {
+    font-weight: 600;
+  }
+  /* The heading shares the first screen with the first project, so the section opens on a centred
+   project. Equal rows keep the text in the middle; a tall heading pushes it down instead of overlapping. */
+  @media (min-width: 821px) {
+    :root:not(.no-gl) .work-first {
+      display: grid;
+      grid-template-rows: 1fr auto 1fr;
+      height: 100svh;
+      margin-bottom: 17.5svh;
+    }
+    :root:not(.no-gl) .work-first .work-head {
+      grid-area: 1/1;
+      padding: 104px var(--gutter) 28px;
+    }
+    :root:not(.no-gl) .work-head :is(h1, h2) {
+      white-space: nowrap;
+    }
+    :root:not(.no-gl) .work-first .job {
+      grid-area: 1/1/-1/1;
+      display: grid;
+      grid-template-rows: subgrid;
+      min-height: 0;
+    }
+    :root:not(.no-gl) .work-first .txt {
+      grid-row: 2;
+    }
+  }
+  /* A phone on its side is too low for both, so there the text would run under the second project. */
+  @media (min-width: 821px) and (max-height: 560px) {
+    :root:not(.no-gl) .work-first {
+      grid-template-rows: auto auto;
+      height: auto;
+    }
+  }
+  .job .flat {
+    display: none;
+  }
+  .no-gl .job .flat {
+    display: block;
+    flex: 1;
+    min-width: 0;
+    max-width: 760px;
+    margin-left: auto;
+  }
+  .no-gl .job {
+    min-height: 80svh;
+    gap: 40px;
+  }
+
+  /* Contact and footer are one room: the wall runs into the floor without an edge.
+   --dusk is the colour the projects section has faded to, so the two always meet in the same tone.
+   The pattern shows on the wall only; the footer goes on in the tone the floor ends with. */
+  #work {
+    background: var(--dusk, var(--paper));
+  }
+  .tail {
+    height: 75svh;
+  }
+  #contact {
+    background: linear-gradient(in oklab, var(--dusk, var(--cobalt)), transparent 30svh);
+  }
+  .contact {
+    display: grid;
+  }
+  /* The wall is a layer of its own, because the 3D letters go between it and the text. */
+  .contact::before,
+  .room {
+    grid-area: 1/1;
+    min-height: 100svh;
+  }
+  .contact::before {
+    content: "";
+    background: linear-gradient(in oklab, transparent 30%, rgb(0 67 162 / 0.5) 70%, #003585);
+  }
+  .room {
+    display: grid;
+    grid-template-rows: auto 1fr;
+    padding-bottom: 12svh;
+  }
+  /* Stays in place for one more screen while the letters line up. Links go to the end of that. */
+  @media (min-height: 600px) and (prefers-reduced-motion: no-preference) {
+    :root:not(.no-gl) {
+      #contact {
+        scroll-margin-top: calc(-84px - 100svh);
+      }
+      .contact {
+        height: 200svh;
+      }
+      .contact::before,
+      .room {
+        position: sticky;
+        top: 0;
+        align-self: start;
+      }
+      /* On a phone the address bar slides away and leaves more than 100svh to cover. */
+      .contact::before {
+        min-height: 100lvh;
+      }
+    }
+  }
+  .ask {
+    padding: clamp(104px, 17vh, 170px) var(--gutter) 0;
+    max-width: min(760px, 56vw);
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+    align-items: flex-start;
+  }
+  .contact h2 {
+    font-size: clamp(2.6rem, 5.2vw, 5.6rem);
+  }
+  .ask p {
+    color: var(--on-cobalt-soft);
+    max-width: 42ch;
+  }
+  .pit {
+    display: grid;
+    align-items: end;
+    padding: 32px var(--gutter) 0;
+  }
+  /* As wide as the page, unless the window is too low for that. */
+  .word {
+    width: fit-content;
+    margin-left: -0.06em;
+    font-size: min((100vw - 2 * var(--gutter)) / 4.64, max(96svh - 486px, 90px));
+    font-weight: 900;
+    line-height: 0.8;
+    white-space: nowrap;
+    text-decoration: none;
+    color: var(--paper);
+  }
+  :root:not(.no-gl) .word {
+    color: transparent;
+    pointer-events: none;
+  }
+  :root:not(.no-gl) .word.ready {
+    pointer-events: auto;
+  }
+  .foot {
+    color: var(--paper);
+    /* Clear at the top, so the pattern of the page above fades out instead of stopping at a line. */
+    background: linear-gradient(in oklab, transparent, #003585 45%, #000f30);
+    padding: clamp(56px, 10vh, 96px) var(--gutter) 28px;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) repeat(2, minmax(120px, 15vw));
+    gap: clamp(40px, 8vh, 84px) 32px;
+  }
+  #contact .foot {
+    /* The name on the floor lies between the colour and the text. */
+    z-index: auto;
+    background: linear-gradient(in oklab, #003585, #00205a 28svh, #000f30);
+    padding-top: 20svh;
+  }
+  #contact .foot > * {
+    position: relative;
+    z-index: 2;
+  }
+  .paper + .foot {
+    background: linear-gradient(in oklab, var(--paper), var(--cobalt) 45svh, #000f30);
+    padding-top: calc(45svh + 24px);
+  }
+  .foot h2 {
+    font-size: 16px;
+    font-weight: 600;
+    letter-spacing: 0;
+    line-height: 1.4;
+    color: var(--sky);
+    margin-bottom: 12px;
+  }
+  .address {
+    display: block;
+    width: fit-content;
+    max-width: 100%;
+    font-size: clamp(2rem, 4vw, 4.4rem);
+    font-weight: 800;
+    letter-spacing: -0.045em;
+    line-height: 1.15;
+    text-decoration: none;
+    background: linear-gradient(var(--tomato), var(--tomato)) 0 100%/0 5px no-repeat;
+    transition: background-size 0.7s var(--out);
+  }
+  .address:is(:hover, :focus-visible) {
+    background-size: 100% 5px;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .address {
+      transition: none;
+    }
+  }
+  .base {
+    grid-column: 1/-1;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 20px;
+    min-height: 48px;
+  }
+  .base svg {
+    width: 68px;
+    height: 34px;
+  }
+  .no-gl .tail {
+    background: linear-gradient(in oklab, var(--paper), var(--cobalt));
+  }
+  .no-gl #contact .foot {
+    padding-top: 0;
+  }
+
+  /* Case study pages open like a project on the home page: the text beside the project on its strip. */
+  .case {
+    position: relative;
+    min-height: 100svh;
+    padding-block: 104px 112px;
+  }
+  .case .txt {
+    width: min(800px, 44vw);
+    gap: clamp(14px, 2.4svh, 24px);
+  }
+  @media (min-width: 821px) {
+    /* The strip is not cut off at the edge of the text. */
+    .job.case .txt {
+      background: none;
+    }
+  }
+  /* On a phone on its side the arrow stands beside the text. */
+  @media (min-width: 821px) and (max-height: 560px) {
+    .case .txt {
+      width: 40vw;
+    }
+  }
+  .case h1 {
+    font-size: clamp(2.5rem, min(4.5vw, 7svh), 5rem);
+  }
+  .case .txt > p {
+    max-width: 36ch;
+    font-size: clamp(1.1875rem, min(1.6vw, 3svh), 1.625rem);
+    line-height: 1.45;
+  }
+  .case dl {
+    font-size: clamp(1.0625rem, 1.25vw, 1.25rem);
+  }
+  .case .cta {
+    gap: 12px;
+  }
+  .case-stage {
+    position: absolute;
+    inset: 0 0 auto;
+    height: 100svh;
+    z-index: 1;
+    /* The strip runs out into the page above the arrow instead of ending at a line. */
+    mask: linear-gradient(#000 calc(100% - 100px - 8svh), transparent calc(100% - 100px));
+  }
+  .case-stage canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+  .no-gl .case-stage {
+    display: none;
+  }
+  .no-gl .case {
+    min-height: 100svh;
+  }
+  /* Without scripts the flat drawing takes the place of the 3D. */
+  @media (scripting: none) {
+    .case .flat {
+      display: block;
+      position: absolute;
+      inset: 84px 0 auto auto;
+      width: 54%;
+      height: 72svh;
+    }
+  }
+  .details {
+    padding: 24px var(--gutter) clamp(56px, 10vh, 110px);
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: clamp(40px, 7vh, 72px);
+  }
+  .details:focus {
+    outline: 0;
+  }
+  .details .lists h3 {
+    font-size: clamp(1.625rem, 2.2vw, 2.25rem);
+    margin-bottom: 16px;
+  }
+  .details .lists :is(p, li) {
+    font-size: clamp(1.125rem, 1.3vw, 1.3125rem);
+    line-height: 1.55;
+  }
+  .details .stack {
+    gap: 24px;
+  }
+  .details .stack :is(dt, dd) {
+    font-size: clamp(1.0625rem, 1.2vw, 1.1875rem);
+  }
+  .details nav {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 8px 40px;
+  }
+
+  /* About page */
+  .hero.low {
+    /* Not the full height on an upright tablet, which would leave the block half empty. */
+    min-height: min(100svh, 85vw);
+    padding-top: clamp(100px, 14vh, 132px);
+    display: grid;
+    grid-template-columns: minmax(0, 25vw) minmax(0, 1fr);
+    gap: clamp(24px, 4vw, 72px);
+  }
+  /* The card on the lanyard, flat. components/lanyardScene.js hangs its 3D version in the same place
+     and has the same proportions; this one then only takes the pointer. */
+  .lanyard {
+    display: grid;
+    place-items: center;
+  }
+  .lanyard canvas {
+    position: absolute;
+    inset: 0;
+    z-index: 4;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+  }
+  /* In front of everything, the navbar too: that has the same layer and comes earlier in the page. */
+  .badge {
+    /* From the middle of the page to the gap between About and Work, so the strap covers no label. */
+    --aside: calc((var(--logo) + var(--gap)) / 2);
+    position: relative;
+    z-index: 4;
+    width: min(90%, 47svh);
+    aspect-ratio: 1.6 / 2.25;
+    border-radius: 7.3% / 5.2%;
+    background: var(--paper);
+    color: var(--ink);
+    touch-action: pan-y;
+    user-select: none;
+  }
+  .badge::before {
+    content: "";
+    position: absolute;
+    left: 42.7%;
+    right: 42.7%;
+    bottom: 95%;
+    z-index: 1;
+    height: 100svh;
+    background: color-mix(in srgb, var(--tomato), #000 8%);
+    pointer-events: none;
+  }
+  .badge > div {
+    position: absolute;
+    inset: 0.35% 0.5%;
+    border-radius: inherit;
+    background: var(--sky);
+    overflow: hidden;
+  }
+  .badge img {
+    object-fit: cover;
+  }
+  .badge svg {
+    position: absolute;
+    inset: 0;
+    fill: var(--paper);
+  }
+  .badge.live {
+    background: none;
+    &::before {
+      content: none;
+    }
+    > div {
+      opacity: 0;
+    }
+  }
+  /* On the About page of a tablet it hangs where the logo is, and passes behind it. */
+  @media (min-width: 601px) and (max-width: 860px) {
+    .low :is(.badge, .lanyard canvas) {
+      z-index: 3;
+    }
+  }
+  /* One solid block with a coloured underside, like the blocks of the navbar. */
+  .plate {
+    position: relative;
+    padding: clamp(18px, 3vw, 48px);
+    background: var(--face, var(--paper));
+    color: var(--ink);
+  }
+  .plate::after {
+    content: "";
+    position: absolute;
+    inset: 100% 0 auto;
+    height: 56px;
+    background: color-mix(in srgb, var(--under, var(--tomato)), #000 10%);
+    transform-origin: top;
+    transform: perspective(1400px) rotateX(-65deg);
+  }
+  .plate :focus-visible {
+    outline-color: var(--cobalt);
+    outline-offset: 0;
+  }
+  /* Biodata */
+  .bio {
+    margin-bottom: 24px;
+    display: flex;
+    flex-direction: column;
+  }
+  .hero .bio h1 {
+    font-size: min(8.8vw, 10.4rem);
+  }
+  .bio p {
+    max-width: 74ch;
+    margin-top: clamp(10px, 1.2vw, 20px);
+    font-size: clamp(17px, 1.3vw, 24px);
+    text-wrap: pretty;
+  }
+  .bio .role {
+    margin-top: clamp(10px, 1.6vw, 24px);
+  }
+  .bio dl {
+    margin-top: auto;
+    padding-top: clamp(20px, 4vh, 48px);
+    display: grid;
+    gap: clamp(4px, 1.2vh, 14px);
+    font-size: clamp(17px, 2.2vw, 40px);
+  }
+  .bio dl div {
+    display: grid;
+    grid-template-columns: 5.4em minmax(0, 1fr);
+    align-items: center;
+  }
+  .bio dt {
+    font-size: max(15px, 0.72em);
+    color: var(--ink-soft);
+  }
+  .bio dd {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0 1em;
+    min-height: 44px;
+    font-weight: 700;
+    line-height: 1.25;
+    letter-spacing: -0.01em;
+    overflow-wrap: anywhere;
+  }
+  @media (max-width: 600px) {
+    .hero.low {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .badge {
+      left: var(--aside);
+      width: 44vw;
+    }
+    .hero .bio h1 {
+      font-size: 12vw;
+    }
+    .bio dl div {
+      display: block;
+    }
+  }
+  .sorter {
+    height: 340svh;
+  }
+  .sorter .pin {
+    /* One dot. The stage is 12 wide and 10 high. */
+    --u: min(4.3vw, 6.6svh);
+    position: sticky;
+    top: 0;
+    height: 100svh;
+    padding: 84px var(--gutter) 40px;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: clamp(32px, 6vw, 96px);
+    overflow: clip;
+  }
+  .steps {
+    max-width: 500px;
+  }
+  .steps h2,
+  .entries h2,
+  .skills h2 {
+    font-size: clamp(2.2rem, 3.8vw, 4rem);
+  }
+  .steps ol {
+    margin-top: clamp(24px, 5svh, 48px);
+    display: grid;
+    gap: clamp(16px, 3svh, 28px);
+  }
+  .steps li {
+    position: relative;
+    padding-left: 34px;
+    transition: opacity 0.4s;
+  }
+  .steps li::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 6px;
+    width: 16px;
+    height: 16px;
+    background: var(--tomato);
+    transition:
+      scale 0.5s var(--out),
+      background-color 0.4s;
+  }
+  .steps .off {
+    opacity: 0.78;
+  }
+  .steps .off::before {
+    scale: 0.5;
+    background: var(--sky);
+  }
+  .steps h3 {
+    font-size: clamp(1.3rem, 1.7vw, 1.7rem);
+    line-height: 1.15;
+  }
+  .steps p {
+    margin-top: 6px;
+    line-height: 1.45;
+  }
+  .dot-stage {
+    position: relative;
+    width: calc(var(--u) * 12);
+    height: calc(var(--u) * 10);
+    /* Room for the dark panel, which is half a dot larger on every side. */
+    margin-inline: calc(var(--u) * 0.5);
+  }
+  /* Larger than the stage by CANVAS in components/Sorter.tsx. */
+  .dot-stage canvas {
+    position: absolute;
+    left: calc(var(--u) * -2.5);
+    top: calc(var(--u) * -1.5);
+    width: calc(var(--u) * 18);
+    height: calc(var(--u) * 13);
+    max-width: none;
+    pointer-events: none;
+  }
+  /* The finished screen, without scripts. */
+  .dot-stage svg {
+    position: absolute;
+    left: calc(var(--u) * -0.5);
+    top: calc(var(--u) * -0.5);
+    width: calc(var(--u) * 13);
+    max-width: none;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .sorter {
+      height: auto;
+    }
+    .sorter .pin {
+      position: static;
+      height: auto;
+      min-height: 100svh;
+    }
+  }
+  @media (max-width: 820px) and (orientation: portrait) {
+    .sorter .pin {
+      --u: min((100vw - 2 * var(--gutter)) / 13, 3.2svh);
+      /* Ends above the back to top button. */
+      padding-bottom: 84px;
+      grid-template: auto auto / minmax(0, 1fr);
+      align-content: center;
+    }
+    .steps h2 {
+      font-size: clamp(1.9rem, 6vw, 3rem);
+    }
+    .dot-stage {
+      order: -1;
+      justify-self: center;
+    }
+  }
+  /* Too little room for three steps: they take turns in one place. */
+  @media (prefers-reduced-motion: no-preference) and (scripting: enabled) {
+    @media (max-width: 820px), (max-height: 580px) {
+      .steps li {
+        grid-area: 1/1;
+      }
+      .steps .off {
+        opacity: 0;
+      }
+    }
+  }
+  /* Experience and education, in the same columns as the lanyard and the biodata. */
+  .entries {
+    padding: clamp(72px, 14vh, 140px) var(--gutter) 0;
+    display: grid;
+    grid-template-columns: minmax(0, 25vw) minmax(0, 1fr);
+    align-items: start;
+    gap: clamp(24px, 4vw, 72px);
+  }
+  .entries h2 {
+    position: sticky;
+    top: 104px;
+  }
+  .entries ol {
+    display: grid;
+    gap: clamp(56px, 8vh, 80px);
+  }
+  .entries + .entries {
+    --face: var(--sky);
+    --under: var(--paper);
+  }
+  /* Experience hangs on a line in the space before its blocks. */
+  .timeline {
+    --line: calc(clamp(24px, 4vw, 72px) / -2);
+    position: relative;
+  }
+  .timeline::before,
+  .timeline::after {
+    content: "";
+    position: absolute;
+    inset: 0 auto 0 calc(var(--line) - 3px);
+    width: 6px;
+    background: color-mix(in srgb, var(--cobalt), #000 35%);
+  }
+  .timeline::after {
+    background: var(--tomato);
+    transform-origin: top;
+  }
+  .timeline li {
+    position: relative;
+    z-index: 1;
+  }
+  /* The same block as the dots that sort themselves higher up the page. */
+  .timeline li::before,
+  .timeline li::after {
+    --c: var(--sky);
+    content: "";
+    position: absolute;
+    top: 0;
+    left: calc(var(--line) - 14px);
+    width: 28px;
+    height: 28px;
+    border-radius: 17%;
+    background: linear-gradient(var(--c) 80%, color-mix(in srgb, var(--c), #000 30%) 0);
+  }
+  .timeline li::after {
+    --c: var(--tomato);
+  }
+  .timeline .when {
+    margin-bottom: 20px;
+    font-size: clamp(1.3rem, 1.9vw, 2rem);
+    font-weight: 800;
+    letter-spacing: -0.03em;
+    line-height: 28px;
+  }
+  .entries .plate {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: baseline;
+    gap: 8px 32px;
+  }
+  .entries .plate > p {
+    grid-column: 1/-1;
+    max-width: 60ch;
+    font-size: clamp(17px, 1.3vw, 20px);
+  }
+  .entries h3 {
+    font-size: clamp(1.6rem, 2.9vw, 3.2rem);
+  }
+  .entries .plate > .when {
+    grid-column: auto;
+    font-weight: 700;
+  }
+  .entries .plate > .place {
+    margin-bottom: clamp(12px, 3vh, 32px);
+    font-size: clamp(17px, 1.5vw, 24px);
+    font-weight: 700;
+    line-height: 1.3;
+  }
+  .skills {
+    padding: clamp(72px, 14vh, 140px) var(--gutter) clamp(72px, 14vh, 140px);
+    display: grid;
+    gap: clamp(32px, 6vh, 56px);
+  }
+  /* Four blocks to pick from. The picked one hangs lower, as in the navbar, and its plate stands up
+     in front of the last one. */
+  .areas {
+    min-width: 0;
+    margin-bottom: 24px;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 60px clamp(12px, 1.6vw, 24px);
+  }
+  .area {
+    --tone: var(--paper);
+    --shade: var(--tomato);
+    display: contents;
+  }
+  .area:nth-child(n + 3) {
+    --tone: var(--sky);
+    --shade: var(--paper);
+  }
+  .area label {
+    position: relative;
+    font-size: clamp(1.125rem, 1.8vw, 1.8rem);
+    font-weight: 800;
+    letter-spacing: -0.03em;
+    line-height: 1.1;
+  }
+  .area input {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    pointer-events: none;
+  }
+  .area label .plate {
+    --face: var(--ink);
+    --under: var(--tone);
+    height: 100%;
+    padding: clamp(16px, 1.8vw, 28px);
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: clamp(20px, 4vh, 44px);
+    color: var(--paper);
+    transition:
+      translate 0.5s var(--out),
+      background-color 0.3s,
+      color 0.3s;
+  }
+  @media (hover: hover) {
+    .area label:hover .plate {
+      translate: 0 6px;
+    }
+  }
+  .area label :checked + .plate {
+    --face: var(--tone);
+    --under: var(--shade);
+    color: var(--ink);
+    translate: 0 16px;
+  }
+  .area :focus-visible + .plate {
+    outline: 3px solid var(--tomato);
+    outline-offset: 3px;
+  }
+  .area svg {
+    width: clamp(40px, 4.4vw, 68px);
+  }
+  /* All in one place, so the page keeps its height whichever is picked. */
+  .area section {
+    grid-area: 2/1/3/-1;
+    perspective: 1300px;
+  }
+  .area section .plate {
+    --face: var(--tone);
+    --under: var(--shade);
+    height: 100%;
+    display: grid;
+    grid-template: auto 1fr / minmax(0, 1fr) minmax(0, 1fr);
+    gap: clamp(24px, 4vh, 44px) clamp(32px, 5vw, 88px);
+    transform-origin: 50% 100%;
+    rotate: x 75deg;
+    visibility: hidden;
+    /* The last one keeps standing until the new one covers it. */
+    transition:
+      rotate 0s 0.7s,
+      visibility 0s 0.7s;
+  }
+  .area label:has(:checked) + section {
+    position: relative;
+    z-index: 1;
+    .plate {
+      rotate: x 0deg;
+      visibility: visible;
+      transition: rotate 0.7s var(--out);
+    }
+  }
+  .area h3 {
+    font-size: clamp(1.5rem, 2.5vw, 2.7rem);
+    line-height: 1.08;
+  }
+  .area ul {
+    grid-area: 1/2/3/3;
+  }
+  .area li {
+    padding: 13px 0;
+    border-top: 1px solid color-mix(in srgb, var(--ink), transparent 70%);
+    font-size: clamp(17px, 1.3vw, 20px);
+    line-height: 1.4;
+  }
+  .area dl {
+    align-self: end;
+    display: grid;
+    gap: 14px;
+  }
+  :is(.area dl, .stack) div {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+  }
+  :is(.area dl, .stack) dt {
+    width: 100%;
+    font-size: 15px;
+  }
+  :is(.area dl, .stack) dd {
+    padding: 5px 12px;
+    border: 2px solid var(--ink);
+    font-size: 16px;
+    font-weight: 700;
+  }
+  .area div:not(:last-child) > dd {
+    background: var(--ink);
+    color: var(--paper);
+  }
+  /* Every plate lies tipped back as it comes in and stands up with the scroll. The timeline is the
+     box around the plate, which does not turn. Browsers without it show the plates standing. */
+  @media (prefers-reduced-motion: no-preference) {
+    @supports ((animation-timeline: view()) and (animation-range: entry)) {
+      .entries li,
+      .area label {
+        view-timeline: --stand;
+        perspective: 1300px;
+      }
+      .entries .plate,
+      .area label .plate {
+        transform-origin: 50% 100%;
+        animation: stand ease-in-out both;
+        animation-timeline: --stand;
+        animation-range: entry 0% cover 42%;
+      }
+      :is(.entries, .area label) .plate::after {
+        animation: underside ease-in-out both;
+        animation-timeline: --stand;
+        animation-range: entry 0% cover 42%;
+      }
+      /* The line fills down to a fixed height of the screen, and each block turns red as it passes. */
+      .timeline {
+        view-timeline: --fill;
+        view-timeline-inset: 60% 40%;
+      }
+      .timeline::after {
+        animation: fill linear both;
+        animation-timeline: --fill;
+      }
+      .timeline li {
+        view-timeline: --stand, --pass;
+        view-timeline-inset:
+          auto,
+          60% 40%;
+      }
+      .timeline li::after {
+        animation: pass linear both;
+        animation-timeline: --pass;
+        animation-range: cover 0px cover 28px;
+      }
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .area label .plate,
+    .area section .plate,
+    .area label:has(:checked) + section .plate {
+      transition: none;
+    }
+  }
+  @keyframes fill {
+    from {
+      transform: scaleY(0);
+    }
+  }
+  @keyframes pass {
+    from {
+      opacity: 0;
+    }
+  }
+  @keyframes stand {
+    from {
+      transform: rotateX(75deg);
+    }
+  }
+  @keyframes underside {
+    from {
+      transform: perspective(1400px) rotateX(-10deg);
+    }
+  }
+  @media (max-width: 820px) {
+    .entries {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .entries h2 {
+      position: static;
+    }
+    .entries .plate {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .timeline {
+      --line: 14px;
+      li {
+        padding-left: 46px;
+      }
+    }
+    .areas {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 56px 12px;
+    }
+    .area section {
+      grid-row: 3;
+      .plate {
+        grid-template: none / minmax(0, 1fr);
+        align-content: start;
+      }
+    }
+    .area ul {
+      grid-area: auto;
+    }
+  }
+
+  /* Work page: the 3D tower stays in view behind the projects, which are laid out as on the home page. */
+  .tower-room {
+    position: relative;
+  }
+  .tower {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    pointer-events: none;
+  }
+  /* Sticks until the room ends and then leaves with it, standing whole above the footer. */
+  .tower canvas {
+    position: sticky;
+    top: 0;
+    display: block;
+    width: 100%;
+    height: 100lvh;
+  }
+  /* The storey itself opens the case study too. */
+  .tower-room .job {
+    position: relative;
+  }
+  .hit {
+    position: absolute;
+    inset: 0 3% 0 40%;
+    z-index: 1;
+  }
+  @media (max-width: 820px) {
+    .hit {
+      inset: 0;
+    }
+  }
+  .no-gl .tower {
+    display: none;
+  }
+
+  /* Contact page */
+  .write {
+    min-height: 100svh;
+    padding: clamp(104px, 16vh, 160px) var(--gutter) clamp(40px, 8vh, 80px);
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+  }
+  .write h1 {
+    font-size: clamp(2.8rem, 6.6vw, 7.4rem);
+    letter-spacing: -0.04em;
+    line-height: 0.92;
+  }
+  .write p {
+    max-width: 48ch;
+    font-size: clamp(17px, 1.35vw, 20px);
+  }
+  .write ul {
+    margin-top: clamp(8px, 3vh, 32px);
+    display: grid;
+    gap: 10px;
+  }
+  /* The same roll as the other buttons, as wide as the page. */
+  .slab {
+    --half: clamp(36px, 6.4svh, 62px);
+    --pad: clamp(18px, 2.4vw, 36px);
+    --face: var(--ink);
+    width: 100%;
+    perspective: 1600px;
+    color: var(--paper);
+    font-weight: 800;
+    font-size: clamp(1.55rem, 4.6vw, 4.8rem);
+    letter-spacing: -0.04em;
+  }
+  .plain {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0 12px;
+  }
+
+  /* Error pages: the words, and a picture of where it went wrong. The code stands at that place. */
+  .wrong {
+    justify-content: center;
+    gap: clamp(32px, 6vh, 64px);
+    > div:first-child {
+      display: grid;
+      gap: 20px;
+    }
+    h1 {
+      font-size: clamp(2.5rem, 5.4vw, 6.4rem);
+    }
+    > :last-child {
+      container-type: inline-size;
+      width: 100%;
+      max-width: 860px;
+      font-size: 15px;
+      line-height: 1.25;
+    }
+    /* Above the words, if the button still fits on the first screen. The map is always too long. */
+    @media (min-height: 700px) {
+      > :last-child:not(nav) {
+        order: -1;
+      }
+    }
+  }
+  /* An empty place. */
+  .hole {
+    border: 3px dashed var(--paper);
+    strong {
+      font-size: clamp(4rem, 9vw, 8.4rem);
+      font-weight: 900;
+      letter-spacing: -0.05em;
+      line-height: 0.8;
+    }
+  }
+  .fallen {
+    height: 100%;
+    perspective: 1300px;
+    .plate {
+      --face: var(--tomato);
+      --under: var(--paper);
+      height: 100%;
+      padding: 0 0.2em;
+      display: grid;
+      place-items: center;
+      font-weight: 900;
+      letter-spacing: -0.04em;
+      transform-origin: 50% 100%;
+      rotate: x var(--tilt);
+      transition: rotate 1s var(--glide);
+    }
+    /* The further it lies back, the more of its underside faces the reader. */
+    .plate::after {
+      height: 36px;
+      transform: perspective(1400px) rotateX(calc(var(--tilt) - 65deg));
+      transition: transform 1s var(--glide);
+    }
+  }
+  .wrong:has(button:is(:focus-visible, :active)) .fallen .plate {
+    --tilt: 0deg;
+  }
+  @media (hover: hover) {
+    .wrong:has(button:hover) .fallen .plate {
+      --tilt: 0deg;
+    }
+  }
+  /* It starts upright and falls once. */
+  @starting-style {
+    .fallen .plate {
+      rotate: x 0deg;
+    }
+    .fallen .plate::after {
+      transform: perspective(1400px) rotateX(-65deg);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .fallen .plate,
+    .fallen .plate::after {
+      transition: none;
+    }
+  }
+
+  /* 404: the site as a tree. Every entry draws the line from its parent down to itself. */
+  .sitemap {
+    --row: clamp(42px, 5.6svh, 54px);
+    --space: clamp(16px, 2.2svh, 22px);
+    --step: clamp(24px, 4vw, 56px);
+    ul {
+      display: block;
+      margin: 0;
+      padding-left: var(--step);
+    }
+    li {
+      position: relative;
+      margin-top: var(--space);
+    }
+    li::before,
+    li:not(:last-child)::after {
+      content: "";
+      position: absolute;
+      left: calc(var(--step) / -2);
+      border: solid var(--paper);
+      border-width: 0 0 3px 3px;
+    }
+    li::before {
+      top: calc(var(--space) * -1);
+      width: calc(var(--step) / 2);
+      height: calc(var(--space) + var(--row) / 2);
+    }
+    li:not(:last-child)::after {
+      top: 0;
+      bottom: 0;
+      border-bottom: 0;
+    }
+    .pair {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 0 var(--space);
+      li {
+        container-type: inline-size;
+      }
+      li:nth-child(even)::before {
+        left: calc(var(--space) * -1);
+        width: var(--space);
+        border-left: 0;
+      }
+      li:nth-child(n + 3)::after,
+      li:nth-child(even)::after {
+        content: none;
+      }
+    }
+    .hole {
+      padding: clamp(18px, 3vh, 30px) clamp(14px, 2vw, 28px);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 14px 28px;
+      p {
+        flex: 1 1 150px;
+        min-width: 0;
+        font-size: inherit;
+      }
+      b {
+        display: block;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        font-size: 1.35em;
+      }
+    }
+    /* Measured from inside its border. */
+    .hole::before,
+    .hole:not(:last-child)::after {
+      left: calc(var(--step) / -2 - 3px);
+    }
+    .hole::before {
+      top: calc(var(--space) * -1 - 3px);
+      border-bottom-style: dashed;
+    }
+    .hole:not(:last-child)::after {
+      top: -3px;
+      bottom: -3px;
+    }
+    /* The lines come out from under the blocks. */
+    .leaf {
+      z-index: 1;
+    }
+  }
+  .leaf {
+    --face: var(--ink);
+    --under: var(--c);
+    height: var(--row);
+    padding: 0 clamp(12px, 1.6vw, 22px);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    color: var(--paper);
+    text-decoration: none;
+    transition:
+      background-color 0.28s ease-out,
+      color 0.28s ease-out;
+    b {
+      font-size: 1.2em;
+      letter-spacing: -0.02em;
+    }
+  }
+  .leaf::after {
+    height: 30px;
+  }
+  .leaf:focus-visible {
+    --face: var(--c);
+    color: var(--ink);
+  }
+  @media (hover: hover) {
+    .leaf:hover {
+      --face: var(--c);
+      color: var(--ink);
+    }
+  }
+  /* No room for the name and the address. */
+  @container (max-width: 240px) {
+    .leaf span {
+      display: none;
+    }
+  }
+
+  /* 400: the address on blocks, the last piece missing. */
+  .cut {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: clamp(28px, 5vh, 44px) clamp(14px, 2vw, 28px);
+    padding-bottom: 32px;
+    > :first-child {
+      grid-column: 1/-1;
+    }
+    dt {
+      margin-bottom: 8px;
+    }
+    dd {
+      height: clamp(76px, 15svh, 150px);
+      font-size: clamp(1.4rem, 3.4vw, 3rem);
+      font-weight: 800;
+      line-height: 1;
+      letter-spacing: -0.03em;
+      overflow-wrap: anywhere;
+    }
+    dd.plate {
+      --face: var(--ink);
+      padding: 0 0.6em;
+      display: flex;
+      align-items: center;
+      color: var(--paper);
+    }
+    span:not(.plate) {
+      display: -webkit-box;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 2;
+      line-height: 1.15;
+      overflow: hidden;
+    }
+    .hole {
+      display: grid;
+      place-items: center;
+      strong {
+        font-size: 15cqw;
+      }
+    }
+  }
+
+  /* 500 of one page: its layers, with a name on a line from the corner of each. */
+  .layers {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) max(112px, 20%);
+    > svg rect {
+      fill: var(--face);
+    }
+    > svg .dark {
+      fill: color-mix(in srgb, var(--face), #000 30%);
+    }
+    > svg .dim {
+      fill: color-mix(in srgb, var(--face), #000 15%);
+    }
+    > svg .ink {
+      fill: var(--ink);
+    }
+    text {
+      fill: var(--ink);
+      font-size: 128px;
+      font-weight: 900;
+      letter-spacing: -0.05em;
+    }
+    > svg .place {
+      fill: none;
+      stroke: var(--paper);
+      stroke-width: 3px;
+      stroke-dasharray: 9 6;
+      vector-effect: non-scaling-stroke;
+    }
+    /* Pulled out along the layer itself, like a drawer. */
+    .out {
+      translate: -104px 42px;
+      transition: translate 1.2s var(--glide);
+    }
+    > div {
+      position: relative;
+      font-size: clamp(13px, 2.2cqw, 18px);
+    }
+    > div > div {
+      position: absolute;
+      inset: auto 0 auto 0;
+      padding: 0.45em 0 0 0.6em;
+      display: grid;
+      border-top: 3px solid;
+    }
+    .gone {
+      border-top-style: dashed;
+    }
+    b {
+      font-size: 1.2em;
+      letter-spacing: -0.02em;
+    }
+    span {
+      display: flex;
+      align-items: center;
+      gap: 0.4em;
+      white-space: nowrap;
+    }
+    .skill-icon {
+      width: 1.1em;
+      flex: none;
+    }
+  }
+  /* The layers are too close together for the names: list them below. */
+  @container (max-width: 310px) {
+    .layers > * {
+      grid-column: 1/-1;
+    }
+    .layers > div {
+      margin-top: 8px;
+    }
+    .layers > div > div {
+      position: static;
+      padding: 0.3em 0;
+      grid-template-columns: 1fr auto;
+    }
+  }
+  .wrong:has(button:is(:focus-visible, :active)) .out {
+    translate: 0px 0px;
+  }
+  @media (hover: hover) {
+    .wrong:has(button:hover) .out {
+      translate: 0px 0px;
+    }
+  }
+  /* It starts in its place and slides out once. */
+  @starting-style {
+    .layers .out {
+      translate: 0px 0px;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .layers .out {
+      transition: none;
+    }
+  }
+
+  /* 500 of the whole site: the line from the visitor breaks off before the site. */
+  .line {
+    --tall: clamp(110px, min(34svh, 38vw), 300px);
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) clamp(56px, 12vw, 190px) minmax(0, 1fr);
+    > div {
+      display: grid;
+      grid-template-rows: var(--tall) auto auto;
+      gap: 4px;
+    }
+    .plate {
+      height: 100%;
+      padding: 0;
+      display: grid;
+      place-items: center;
+      font-size: 17cqw;
+      line-height: 0.8;
+    }
+    .skill-icon {
+      width: min(46%, calc(var(--tall) * 0.56));
+    }
+    b {
+      margin-top: 42px;
+      font-size: 1.35em;
+    }
+    > i {
+      height: 6px;
+      margin-top: calc(var(--tall) / 2 - 3px);
+      background:
+        linear-gradient(var(--paper) 0 0) 0 0 / 46% 100% no-repeat,
+        repeating-linear-gradient(90deg, transparent 0 8px, var(--tomato) 8px 16px);
+    }
+  }
+  /* Side by side when there is room. */
+  @media (min-width: 900px), (min-width: 600px) and (orientation: landscape) {
+    .wrong {
+      display: grid;
+      grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+      align-items: center;
+      gap: 0 clamp(28px, 5vw, 88px);
+    }
+    .wrong > :last-child:not(nav) {
+      order: 0;
+    }
+  }
+  @media (max-height: 520px) and (min-width: 600px) {
+    .wrong {
+      padding-top: 84px;
+      align-items: start;
+      h1 {
+        font-size: 2.4rem;
+      }
+    }
+  }
+
+  /* Case sheet */
+  /* A dialog inherits from the pinned statement, which hides itself while the 3D takes over. */
+  dialog {
+    visibility: visible;
+    margin: auto;
+    width: min(880px, calc(100vw - 32px));
+    max-height: min(86svh, 900px);
+    background: var(--paper);
+    color: var(--ink);
+    border-radius: 2px;
+    overscroll-behavior: contain;
+  }
+  dialog::backdrop {
+    background: rgb(0 25 66 / 0.72);
+    /* Keeps the page behind from scrolling. */
+    overflow: hidden;
+    overscroll-behavior: contain;
+  }
+  .sheet {
+    padding: clamp(24px, 4vw, 48px);
+    display: grid;
+    /* Not as wide as a long title on one line, which would push the content over the padding. */
+    grid-template-columns: minmax(0, 1fr);
+    gap: 28px;
+  }
+  .sheet h2 {
+    font-size: clamp(1.9rem, 3.6vw, 3rem);
+    padding-right: 88px;
+  }
+  /* No room for a long word next to the close button: start below it. */
+  @media (max-width: 360px) {
+    .sheet h2 {
+      padding: 28px 0 0;
+    }
+  }
+  .lists {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+    gap: 28px 40px;
+  }
+  .lists h3 {
+    font-size: 1.25rem;
+    letter-spacing: -0.02em;
+    margin-bottom: 12px;
+  }
+  .lists p {
+    max-width: 62ch;
+  }
+  .lists p + p {
+    margin-top: 1em;
+  }
+  .stack {
+    display: grid;
+    gap: 18px;
+  }
+  .lists li {
+    padding: 10px 0;
+    border-top: 1px solid #d4d2c9;
+    line-height: 1.45;
+    font-size: 16px;
+  }
+  .sheet form {
+    position: sticky;
+    top: 10px;
+    height: 0;
+    display: flex;
+    justify-content: flex-end;
+    z-index: 1;
+  }
+  .sheet form .btn {
+    --half: 22px;
+    --pad: 18px;
+  }
+
+  @media (max-width: 1100px) {
+    .job .txt {
+      background: var(--paper);
+      padding: 20px 20px 20px 0;
+    }
+  }
+  @media (max-width: 820px) {
+    .bar,
+    .dots,
+    .badge {
+      --logo: 48px;
+      --key: calc((min(100vw, 560px) - 24px - 16px - 48px) / 4);
+      --tall: 46px;
+      --gap: 4px;
+    }
+    .bar a {
+      --deep: 46px;
+      perspective-origin: 50% 210px;
+      font-size: min(15px, 4.1vw);
+    }
+    .box .front {
+      padding-bottom: 12px;
+    }
+    .hero {
+      padding-bottom: 28px;
+    }
+    .hero h1 {
+      font-size: clamp(3rem, min(24.5vw, 13svh), 11rem);
+    }
+    .about .pin {
+      justify-content: flex-end;
+      padding-bottom: 28px;
+      gap: 14px;
+    }
+    .say {
+      max-width: none;
+      font-size: clamp(1.65rem, min(7.4vw, 4.1svh), 3rem);
+    }
+    .work-head {
+      max-width: none;
+      background: var(--paper);
+      padding-block: 88px 32px;
+    }
+    .job {
+      min-height: 122svh;
+      align-items: flex-end;
+    }
+    .case {
+      min-height: 0;
+      padding-block: 57svh 0;
+    }
+    .job.case .txt::after {
+      content: none;
+    }
+    /* Here the text runs on below the first screen, so it fades out behind the arrow. */
+    .more::before {
+      content: "";
+      position: absolute;
+      z-index: -1;
+      inset: -44px -50vw -20px;
+      background: linear-gradient(transparent, var(--paper) 44px);
+      pointer-events: none;
+    }
+    .job .txt {
+      width: auto;
+      flex: 1;
+      margin: 0 calc(var(--gutter) * -1);
+      padding: 26px var(--gutter) 34px;
+    }
+    /* Text blocks cover the pinned 3D as they pass; soft edges keep that from reading as a crop. */
+    .job .txt {
+      position: relative;
+    }
+    .job .txt::before,
+    .job .txt::after,
+    .work-head::after {
+      content: "";
+      position: absolute;
+      inset-inline: 0;
+      height: 56px;
+      pointer-events: none;
+    }
+    .job .txt::before {
+      bottom: 100%;
+      background: linear-gradient(transparent, var(--paper));
+    }
+    .job .txt::after,
+    .work-head::after {
+      top: 100%;
+      background: linear-gradient(var(--paper), transparent);
+    }
+    .no-gl .job {
+      flex-direction: column;
+      align-items: stretch;
+    }
+    .no-gl .case {
+      padding-top: 24px;
+    }
+    @media (scripting: none) {
+      .case .flat {
+        width: 100%;
+        height: 50svh;
+      }
+    }
+    .no-gl .job .flat {
+      order: -1;
+      margin: 60px 0 0;
+      max-width: none;
+    }
+    .tail {
+      height: 95svh;
+    }
+    .room {
+      padding-bottom: 9svh;
+    }
+    .ask {
+      max-width: none;
+      padding-top: 104px;
+      gap: 18px;
+    }
+    .foot {
+      grid-template-columns: 1fr 1fr;
+      gap: 40px 24px;
+    }
+    #contact .foot {
+      padding-top: 10svh;
+    }
+    .mail {
+      grid-column: 1/-1;
+    }
+    .address {
+      font-size: min(7vw, 3.4rem);
+    }
+    .base {
+      gap: 8px 14px;
+      font-size: 15px;
+    }
+    .base svg {
+      width: 56px;
+      height: 28px;
+    }
+  }
+  @media (max-width: 820px) and (orientation: portrait) {
+    .word {
+      font-size: min((100vw - 2 * var(--gutter)) / 2.42, max(47svh - 190px, 90px));
+    }
+    .word span {
+      display: block;
+    }
+  }
 }

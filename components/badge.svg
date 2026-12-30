@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="1800" viewBox="0 0 160 225">
+  <!-- Goes over the photo of the lanyard card: a frame, and shade behind the text at the bottom. The text is in Lanyard.tsx, because an image cannot use the page's font. -->
+  <linearGradient id="shade" x2="0" y2="1">
+    <stop offset="0" stop-color="#06193d" stop-opacity="0" />
+    <stop offset="0.25" stop-color="#06193d" stop-opacity="0.2" />
+    <stop offset="0.5" stop-color="#06193d" stop-opacity="0.62" />
+    <stop offset="1" stop-color="#06193d" stop-opacity="0.72" />
+  </linearGradient>
+  <path fill="url(#shade)" d="M0 173h160v52H0z" />
+  <rect x="5" y="5" width="150" height="215" rx="7" fill="none" stroke="#f5f4f0" stroke-opacity="0.6" stroke-width="0.6" />
+</svg>
